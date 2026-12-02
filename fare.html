@@ -52,7 +52,7 @@ ol{margin:0;padding-left:20px}
     <ol class="muted">
       <li>월별 「출장여비 정산신청내역」 엑셀을 아래에 끌어다 놓아요. <b>파일은 이 PC 안에서만 처리</b>되고, 카카오에는 출장지 이름만 보내요.</li>
       <li>이미 운임이 들어간 파일을 올리면 그 줄들의 거리를 다시 계산해서 달라진 줄만 고쳐요. 대중교통비가 들어 있는 줄을 찾아, 대중교통으로 보이는 건(타 시도 원거리 · 실비 · 영수증 금액 · 차량 없음 등)은 그대로 두고 나머지를 운임으로 바꿔요.</li>
-      <li>여러 곳을 들렀으면(예: 「광남고, 세화여고」) 적힌 순서대로 들렀다 돌아오는 거리로 계산해요. 거리는 <b>카카오내비 최단거리</b>(카카오맵 길찾기 → 경로 옵션 → 최단거리와 같은 거리, 안 되면 OSRM 도로거리)로 편도를 구해 소수 첫째 자리까지(아래는 버림) × 2 해요. 출장지가 거주지와 같고 9시 전에 출발했으면 일비만 2만원 정액, 9시 이후 출발이면 근무지 기준 관외 여비로 계산해요. 줄마다 「카카오맵에서 보기」로 확인할 수 있어요. 근무지(경상남도교육청)와 거주지(부서원 유종 시트의 생근지) 중 짧은 쪽을 써요. 단, 9시 이후 출발은 출근했다가 간 것이라 근무지 기준으로만 계산해요.</li>
+      <li>여러 곳을 들렀으면(예: 「광남고, 세화여고」) 적힌 순서대로 들렀다 돌아오는 거리로 계산해요. 거리는 <b>카카오내비 최단거리</b>(카카오맵 길찾기 → 경로 옵션 → 최단거리와 같은 거리, 안 되면 OSRM 도로거리)로 편도를 구해 <b>편도에서 소수점을 버리고</b> × 2 해요(예: 편도 24.6km → 24km → 왕복 48km). 여러 곳을 들렀으면 한 바퀴 거리에서 소수점을 버려요. 출장지가 거주지와 같고 9시 전에 출발했으면 일비만 2만원 정액, 9시 이후 출발이면 근무지 기준 관외 여비로 계산해요. 줄마다 「카카오맵에서 보기」로 확인할 수 있어요. 근무지(경상남도교육청)와 거주지(부서원 유종 시트의 생근지) 중 짧은 쪽을 써요. 단, 9시 이후 출발은 출근했다가 간 것이라 근무지 기준으로만 계산해요.</li>
       <li>표에서 확인 · 수정한 뒤 <b>엑셀 내려받기</b>를 누르면 이동거리 · 운임(수식) · 유종이 채워지고 대중교통비는 비워진 파일이 나와요. 바뀐 칸은 노란색이에요.</li>
     </ol>
     <div class="st" id="key-st">카카오 연결 확인 중…</div>
@@ -151,7 +151,8 @@ async function oneWay(a, b) {   // 편도 km, 출처
   if (!r.ok || j.code !== 'Ok' || !j.routes || !j.routes[0]) throw new Error('도로 거리를 못 구했어요');
   return routeCache[key] = { km: j.routes[0].distance / 1000, src: 'osrm' };
 }
-const kmRound = km => Math.floor(km * 10 + 1e-6) / 10;   // 소수 둘째 자리부터 버림 (카카오맵 화면 숫자와 같게)
+const kmRound = km => Math.floor(km * 10 + 1e-6) / 10;   // 편도 표시용 (소수 첫째 자리, 아래 버림)
+const kmInt = km => Math.floor(km + 1e-6);   // 왕복 · 한 바퀴 거리는 소수점 버림 (km 정수)
 const kmap = (a, b) => 'https://map.kakao.com/link/from/' + encodeURIComponent(a.name) + ',' + a.y + ',' + a.x + '/to/' + encodeURIComponent(b.name) + ',' + b.y + ',' + b.x;
 
 // ── xlsx 읽기 ──
@@ -344,22 +345,22 @@ function stopsOf(t) {
   if (cities.length > L.length && parts.length <= 1 && cities.length > 1) for (const c of cities.slice(L.length)) L.push({ q: hall(c), c, label: c });
   return { stops: L.filter(x => x.q), etc: /\s등\s*$/.test(String(t.place || '')) };
 }
-// 출발지 → 들른 곳들 → 출발지 한 바퀴 거리(km). 한 곳이면 편도 × 2 (편도는 소수 첫째 자리)
+// 출발지 → 들른 곳들 → 출발지 한 바퀴 거리(km, 소수점 버림). 한 곳이면 편도(소수점 버림) × 2
 async function tourKm(org, pts) {
-  if (pts.length === 1) { const w = await oneWay(org, pts[0]); return { km: Math.round(kmRound(w.km) * 2 * 10) / 10, one: kmRound(w.km), src: w.src, how: w.how } }
+  if (pts.length === 1) { const w = await oneWay(org, pts[0]); return { km: kmInt(w.km) * 2, one: kmInt(w.km), src: w.src, how: w.how } }
   const key = 'T' + org.x + ',' + org.y + '>' + pts.map(p => p.x + ',' + p.y).join('>');
   if (routeCache[key]) return routeCache[key];
   if (naviOK !== false && pts.length <= 5) {
     try {
       const j = await kget('https://apis-navi.kakaomobility.com/v1/directions?priority=DISTANCE&origin=' + org.x + ',' + org.y + '&destination=' + org.x + ',' + org.y + '&waypoints=' + pts.map(p => p.x + ',' + p.y).join('|'));
       const r = j.routes && j.routes[0];
-      if (r && r.result_code === 0 && r.summary) { naviOK = true; return routeCache[key] = { km: kmRound(r.summary.distance / 1000), src: 'kakao', how: '최단' } }
+      if (r && r.result_code === 0 && r.summary) { naviOK = true; return routeCache[key] = { km: kmInt(r.summary.distance / 1000), src: 'kakao', how: '최단' } }
     } catch (e) { if (naviOK == null) { naviOK = false; naviErr = (e.message || '') + (e.msg ? ' · ' + e.msg : '') } }
   }
   // 경유지가 많거나 카카오가 안 되면 구간별로 더함
   let km = 0, src = 'kakao', all = [org, ...pts, org];
   for (let i = 0; i < all.length - 1; i++) { const w = await oneWay(all[i], all[i + 1]); km += w.km; if (w.src !== 'kakao') src = w.src }
-  return routeCache[key] = { km: kmRound(km), src, how: '최단' };
+  return routeCache[key] = { km: kmInt(km), src, how: '최단' };
 }
 async function findStop(st) {
   let L = await searchPlace(st.q);

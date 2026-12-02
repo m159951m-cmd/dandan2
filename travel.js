@@ -198,10 +198,10 @@ export function stopsOf(t) {
   }).filter(x => x.q);
   return { stops: L, etc: /\s등\s*$/.test(String(t.place || '')) };
 }
-// 한 바퀴 거리(km, 소수 첫째 자리까지 · 아래는 버림 = 카카오맵 화면 숫자와 같게). 한 곳이면 편도 × 2
-const kmDown = km => Math.floor(km * 10 + 1e-6) / 10;
+// 한 바퀴 거리(km, 소수점 버림). 한 곳이면 편도에서 소수점 버리고 × 2 (예: 편도 24.6 → 24 → 48)
+const kmDown = km => Math.floor(km + 1e-6);   // 소수점 버림 (km 정수)
 async function tourKm(org, pts) {
-  if (pts.length === 1) return Math.round(kmDown(await roadKm(org, pts[0])) * 2 * 10) / 10;
+  if (pts.length === 1) return kmDown(await roadKm(org, pts[0])) * 2;
   if (!naviOff && pts.length <= 5) {
     try {
       const k = await kakaoRest();
