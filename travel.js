@@ -198,20 +198,21 @@ export function stopsOf(t) {
   }).filter(x => x.q);
   return { stops: L, etc: /\s등\s*$/.test(String(t.place || '')) };
 }
-// 한 바퀴 거리(km, 소수 첫째 자리). 한 곳이면 편도 × 2
+// 한 바퀴 거리(km, 소수 첫째 자리까지 · 아래는 버림 = 카카오맵 화면 숫자와 같게). 한 곳이면 편도 × 2
+const kmDown = km => Math.floor(km * 10 + 1e-6) / 10;
 async function tourKm(org, pts) {
-  if (pts.length === 1) return Math.round(Math.round(await roadKm(org, pts[0]) * 10) / 10 * 2 * 10) / 10;
+  if (pts.length === 1) return Math.round(kmDown(await roadKm(org, pts[0])) * 2 * 10) / 10;
   if (!naviOff && pts.length <= 5) {
     try {
       const k = await kakaoRest();
       const rr = await fetch('https://apis-navi.kakaomobility.com/v1/directions?priority=DISTANCE&origin=' + org.x + ',' + org.y + '&destination=' + org.x + ',' + org.y + '&waypoints=' + pts.map(p => p.x + ',' + p.y).join('|'), { headers: { Authorization: 'KakaoAK ' + k } });
       const jj = await rr.json(); const ro = jj.routes && jj.routes[0];
-      if (rr.ok && ro && ro.result_code === 0 && ro.summary) return Math.round(ro.summary.distance / 100) / 10;
+      if (rr.ok && ro && ro.result_code === 0 && ro.summary) return kmDown(ro.summary.distance / 1000);
     } catch (e) { }
   }
   const all = [org, ...pts, org]; let km = 0;
   for (let i = 0; i < all.length - 1; i++) km += await roadKm(all[i], all[i + 1]);
-  return Math.round(km * 10) / 10;
+  return kmDown(km);
 }
 let distBusy = false;
 async function autoDistance(pick) {
