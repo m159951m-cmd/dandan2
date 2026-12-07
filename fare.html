@@ -51,7 +51,7 @@ ol{margin:0;padding-left:20px}
     <h1>운임 일괄 계산 <span class="muted" style="font-size:14px;font-weight:400">대중교통비 → 자가용 운임(연료비)</span></h1>
     <ol class="muted">
       <li>월별 「출장여비 정산신청내역」 엑셀을 아래에 끌어다 놓아요. <b>파일은 이 PC 안에서만 처리</b>되고, 카카오에는 출장지 이름만 보내요.</li>
-      <li>이미 운임이 들어간 파일을 올리면 그 줄들의 거리를 다시 계산해서 달라진 줄만 고쳐요. 대중교통비가 들어 있는 줄을 찾아, 대중교통으로 보이는 건(타 시도 원거리 · 실비 · 영수증 금액 · 차량 없음 등)은 그대로 두고 나머지를 운임으로 바꿔요.</li>
+      <li>이미 운임이 들어간 파일을 올리면 그 줄들의 거리를 다시 계산해서 달라진 줄만 고쳐요. 대중교통비가 들어 있는 줄을 찾아, 대중교통으로 보이는 건(타 시도 원거리 · 실비 · 영수증 금액 · 차량 없음 등)은 그대로 두고 나머지를 운임으로 바꿔요. <b>운임 · 대중교통비가 모두 비어 있는 줄</b>(에듀파인 목록을 옮겨 적은 직후 등)도 도착지로 운임을 새로 계산해요.</li>
       <li>여러 곳을 들렀으면(예: 「광남고, 세화여고」) 적힌 순서대로 들렀다 돌아오는 거리로 계산해요. 거리는 <b>카카오내비 최단거리</b>(카카오맵 길찾기 → 경로 옵션 → 최단거리와 같은 거리, 안 되면 OSRM 도로거리)로 편도를 구해 <b>편도에서 소수점을 버리고</b> × 2 해요(예: 편도 24.6km → 24km → 왕복 48km). 여러 곳을 들렀으면 한 바퀴 거리에서 소수점을 버려요. 비고에 「동승」이 있는 줄은 대중교통비가 있어도 운임을 적지 않아요. 출장지가 거주지와 같고 9시 전에 출발했으면 일비만 2만원 정액, 9시 이후 출발이면 근무지 기준 관외 여비로 계산해요. 줄마다 「카카오맵에서 보기」로 확인할 수 있어요. 근무지(경상남도교육청)와 거주지(부서원 유종 시트의 생근지) 중 짧은 쪽을 써요. 단, 9시 이후 출발은 출근했다가 간 것이라 근무지 기준으로만 계산해요.</li>
       <li>표에서 확인 · 수정한 뒤 <b>엑셀 내려받기</b>를 누르면 이동거리 · 운임(수식) · 유종이 채워지고 대중교통비는 비워진 파일이 나와요. 바뀐 칸은 노란색이에요.</li>
     </ol>
@@ -295,9 +295,11 @@ async function analyze() {
       const given = +((memo.match(/(\d+)\s*식\s*제공/) || [])[1] || 0), meals = mealCnt(nDays, String(g('출장시간') || ''));
       restore = { day: RATE_DAY * nDays, meal: mealMoney(Math.max(0, meals - given)), meals, given };
     }
-    if (!restore && !(typeof pub0 === 'number' && pub0 > 0) && !(typeof oldFare === 'number' && oldFare > 0)) continue;
+    // 운임 · 대중교통비가 모두 비어 있는 새 줄 (에듀파인 목록을 옮겨 적은 직후 등) → 도착지로 운임을 새로 계산
+    const fresh = !restore && !(typeof pub0 === 'number' && pub0 > 0) && !(typeof oldFare === 'number' && oldFare > 0) && cities.length > 0 && !/부지급|미지급|관내|전세버스|관용/.test(memo);
+    if (!restore && !fresh && !(typeof pub0 === 'number' && pub0 > 0) && !(typeof oldFare === 'number' && oldFare > 0)) continue;
     // 대중교통비가 있는 줄 → 운임으로 바꿀 후보 / 이미 운임이 들어간 줄 → 거리만 다시 계산 (동승 제외)
-    const kind = typeof pub0 === 'number' && pub0 > 0 ? 'pub' : 're';
+    const kind = (typeof pub0 === 'number' && pub0 > 0) || fresh ? 'pub' : 're';
     if (/동승/.test(memo)) continue;   // 비고에 동승 → 대중교통비가 있어도 운임을 적지 않음
     const pub = kind === 'pub' ? pub0 : 0;
     // 유종은 「부서원 유종」 시트가 우선 (시트에서 바꾸면 운임도 따라 바뀜). 시트에 없을 때만 줄에 적힌 유종 사용
@@ -309,9 +311,9 @@ async function analyze() {
       ROWS.push({ r, startMin, kind, restore, oldFare: oldFare || 0, oldKm, who, day, from, place, city, memo, pub: 0, fuel, fuelFrom, home, same, note: restore ? '정액(또는 0원)이었던 줄 → 관외 여비로 되돌림: 일비 ' + won(restore.day) + ' · 식비 ' + won(restore.meal) + ' + 운임' + (fuelNote ? ' · ' + fuelNote : '') : note, why: [], on: true, cands: null, pick: 0, km: null, src: '', basis: 'work', err: '' }); continue }
     if (cities.some(c => !NEAR.has(c))) why.push('타 시도 원거리(' + city + ')');
     if (TRANSIT.test(memo)) why.push('비고: ' + memo);
-    if (!hasF(S, C['대중교통비'] + r)) { const std = table[norm(from || '창원') + '>' + norm(cities[0] || '')] ?? table['창원>' + norm(cities[0] || '')]; if (std !== pub) why.push('영수증 금액으로 보임(' + won(pub) + ')') }
+    if (pub > 0 && !hasF(S, C['대중교통비'] + r)) { const std = table[norm(from || '창원') + '>' + norm(cities[0] || '')] ?? table['창원>' + norm(cities[0] || '')]; if (std !== pub) why.push('영수증 금액으로 보임(' + won(pub) + ')') }
     if (!fuel) why.push('차량 유종 없음');
-    ROWS.push({ r, startMin, kind, who, day, from, place, city, memo, pub, fuel, fuelFrom, home, same, note, why, on: !why.length, cands: null, pick: 0, km: null, src: '', basis: 'work', err: '' });
+    ROWS.push({ r, startMin, kind, fresh, who, day, from, place, city, memo, pub, fuel, fuelFrom, home, same, note, why, on: !why.length, cands: null, pick: 0, km: null, src: '', basis: 'work', err: '' });
   }
 }
 
@@ -427,7 +429,7 @@ function render() {
       (t.org && t.stops && t.stops[0].cands ? '<div class="muted" style="font-size:12px;line-height:1.4;margin-top:3px">' + esc(t.org.name) + ' 출발<br>' + (t.stops.length > 1 ? t.stops.length + '곳 차례로 들렀다 돌아옴 ' + t.km + 'km' : '편도 ' + t.one + 'km') + (t.how ? ' · ' + t.how + '경로' : '') + ' · ' + t.stops.map((st, k) => '<a target="_blank" rel="noopener" href="' + kmap(k ? t.stops[k - 1].cands[t.stops[k - 1].pick] : t.org, st.cands[st.pick]) + '">' + (t.stops.length > 1 ? (k + 1) + '구간' : '카카오맵에서 보기') + '</a>').join(' ') + '</div>' : '');
     const notes = [...t.why.map(w => '<span class="why">' + esc(w) + '</span>'), t.etc ? '<span class="why">출장지가 「…등」이라 나머지 장소를 몰라 적힌 곳만 계산했어요 — 확인</span>' : '', t.note ? '<span class="why">' + esc(t.note) + '</span>' : '', t.fuelFrom ? '유종은 부서원 유종 시트에서' : '', t.err ? '<span class="why">' + esc(t.err) + '</span>' : '', t.on && t.km != null && !p ? '<span class="why">출장일 유가를 주유소 시트에서 못 찾음</span>' : ''].filter(Boolean).join('<br>');
     return '<tr class="' + (t.on ? '' : 'keep') + (err ? ' err' : '') + '"><td><label class="ck"><input type="checkbox" data-on="' + i + '"' + (t.on ? ' checked' : '') + '>운임</label></td><td class="n">' + t.r + '</td><td>' + esc(t.day.slice(5)) + '</td><td>' + esc(t.who) + '</td><td>' + esc(t.place) + ' → ' + esc(t.city) + '</td><td>' + pick + '</td><td>' + basis + '</td>' +
-      '<td class="n">' + (t.on ? '<input class="km" inputmode="decimal" data-km="' + i + '" value="' + (t.km ?? '') + '" aria-label="왕복 km">' : '') + '</td><td>' + esc(t.fuel) + (ft === '하이브리드' ? ' <span class="muted">(하이브리드 연비)</span>' : '') + '</td><td class="n">' + (p ? p.v.toLocaleString('ko-KR') : '') + '</td><td class="n">' + (ft ? META.effVal[ft] : '') + '</td><td class="n"><b>' + (t.on ? won(f) : '') + '</b></td><td class="n">' + (t.kind === 're' ? '운임 ' + won(t.oldFare) + '<br><span class="muted">' + (t.oldKm ?? '') + 'km</span>' : '대중교통 ' + won(t.pub)) + '</td><td>' + notes + '</td></tr>';
+      '<td class="n">' + (t.on ? '<input class="km" inputmode="decimal" data-km="' + i + '" value="' + (t.km ?? '') + '" aria-label="왕복 km">' : '') + '</td><td>' + esc(t.fuel) + (ft === '하이브리드' ? ' <span class="muted">(하이브리드 연비)</span>' : '') + '</td><td class="n">' + (p ? p.v.toLocaleString('ko-KR') : '') + '</td><td class="n">' + (ft ? META.effVal[ft] : '') + '</td><td class="n"><b>' + (t.on ? won(f) : '') + '</b></td><td class="n">' + (t.kind === 're' ? '운임 ' + won(t.oldFare) + '<br><span class="muted">' + (t.oldKm ?? '') + 'km</span>' : (t.fresh ? '<span class="muted">비어 있음 → 새로 계산</span>' : '대중교통 ' + won(t.pub))) + '</td><td>' + notes + '</td></tr>';
   }).join('');
 }
 $('tb').addEventListener('change', async e => {
@@ -573,7 +575,7 @@ async function open(file) {
     await loadXlsx(file); await analyze();
     $('fname').textContent = '· ' + file.name; $('res').hidden = false; $('dl').disabled = true;
     const miss = [!META.pcol && '주유소(유가) 시트', !Object.keys(META.effRef).length && '참고 시트 연비(기본값 사용)'].filter(Boolean);
-    st((() => { const P = ROWS.filter(t => t.kind === 'pub'), R = ROWS.filter(t => t.kind === 're'); return '대중교통비가 있는 줄 ' + P.length + '건 중 ' + P.filter(t => t.on).length + '건을 운임으로 바꿀 후보로 골랐어요.' + (R.length ? ' 이미 운임이 들어간 ' + R.length + '건은 거리를 다시 계산해서, 달라진 줄만 고쳐요.' : '') + ' <b>거리 계산하기</b>를 눌러 주세요.' })() + (miss.length ? '<br>⚠ 못 찾은 것: ' + miss.join(', ') : ''), miss.length ? 'warn' : '');
+    st((() => { const P = ROWS.filter(t => t.kind === 'pub' && !t.fresh), N = ROWS.filter(t => t.fresh), R = ROWS.filter(t => t.kind === 're'); return (P.length ? '대중교통비가 있는 줄 ' + P.length + '건 중 ' + P.filter(t => t.on).length + '건을 운임으로 바꿀 후보로 골랐어요. ' : '') + (N.length ? '운임 · 대중교통비가 비어 있는 줄 ' + N.length + '건 중 ' + N.filter(t => t.on).length + '건은 운임을 새로 계산해요(먼 곳은 체크를 빼 두었어요).' : '') + (R.length ? ' 이미 운임이 들어간 ' + R.length + '건은 거리를 다시 계산해서, 달라진 줄만 고쳐요.' : '') + ' <b>거리 계산하기</b>를 눌러 주세요.' })() + (miss.length ? '<br>⚠ 못 찾은 것: ' + miss.join(', ') : ''), miss.length ? 'warn' : '');
     render();
   } catch (e) { console.error(e); st(esc(e.message || '파일을 읽지 못했어요'), 'bad') }
 }
