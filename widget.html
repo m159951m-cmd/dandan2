@@ -166,6 +166,15 @@ main{flex:1;overflow:auto;position:relative;padding-bottom:90px}
 .tv-acts{flex-wrap:wrap}
 .tv-form>.acts:last-child{position:sticky;bottom:-14px;background:var(--soft);padding:10px 0 4px;margin-top:4px;border-top:1px solid var(--line);z-index:2}
 .tv-open{color:#7a3e00}
+.rg-open{color:#1f5f8b}
+.rg-ov{position:fixed;inset:0;z-index:80;background:rgba(15,23,32,.45);display:flex;align-items:stretch;justify-content:center;padding:24px}
+.rg-ov[hidden]{display:none}
+.rg-box{background:#fff;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;width:min(1200px,100%);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.rg-hd{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #e3e8ef;background:#f8fafc}
+.rg-hd h2{margin:0;font-size:16px;flex:1}
+.rg-hd a,.rg-hd button{font:inherit;font-size:14px;border:1px solid #cfd8e3;background:#fff;border-radius:8px;padding:5px 12px;cursor:pointer;color:#16202b;text-decoration:none}
+.rg-box iframe{flex:1;border:0;width:100%;background:#f3f5f7}
+@media (max-width:700px){.rg-ov{padding:0}.rg-box{border-radius:0}}
 .df-open{color:#3b3f9a}
 .g-mini{margin-right:6px;color:#0d4ea6;text-decoration:none;display:inline-grid;place-items:center}
 .df-root{display:flex;flex-direction:column;gap:12px}.df-root h2{margin:0}.df-root h2 small{font-size:13px;font-weight:500;color:#56616e;margin-left:6px}
@@ -625,7 +634,8 @@ function renderFull(){
     (collectUrl?'<a class="f-link" href="'+esc(collectUrl)+'" target="_blank" rel="noopener"><span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h10l6 6v10H4z"/><path d="M14 4v6h6"/></svg></span><span>자료취합<small>취합 건 등록 · 파일 모으기</small></span><span class="ar">↗</span></a>':'')+
     '<button type="button" class="f-link g-open" data-gather><span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9z"/><path d="M8 5.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1h-2"/><path d="M9 12l2 2 4-4"/><path d="M9 17h6"/></svg></span><span>업무 취합<small>주간 업무 일람 · 주요행사 자료 · 월간 계획 등록</small></span><span class="ar">›</span></button>'+
     '<button type="button" class="f-link df-open" data-docform><span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 11h7M9 14.5h7M9 18h4"/></svg></span><span>공문서 양식<small>계획서 · 원페이퍼 보고 · 행사 보고 · 축사</small></span><span class="ar">›</span></button>'+
-    '<button type="button" class="f-link tv-open" data-travel><span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M7 15h4"/></svg></span><span>여비 정산 제출<small>국내여비 정산 신청서 · 증빙 · 서명</small></span><span class="ar">›</span></button></div>'+collectHTML();
+    '<button type="button" class="f-link tv-open" data-travel><span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M7 15h4"/></svg></span><span>여비 정산 제출<small>국내여비 정산 신청서 · 증빙 · 서명</small></span><span class="ar">›</span></button>'+
+    '<button type="button" class="f-link rg-open" data-rcvgroup><span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 11h5M18.5 8.5v5"/></svg></span><span>수신자그룹 만들기<small>학교 명단 → 에듀파인 개인수신그룹 엑셀</small></span><span class="ar">›</span></button></div>'+collectHTML();
   side+='<div class="f-sec"><h3><span>'+(isT?'오늘':(sd.getMonth()+1)+'월 '+sd.getDate()+'일 ('+DOW[sd.getDay()]+')')+' 일정</span><button type="button" data-add="'+selDay+'">+ 추가</button></h3><div class="ag-list">'+
     (sel.length?sel.map(t=>evHTML(t,selDay)).join(''):'<div class="ag-empty">일정 없음</div>')+'</div></div>';
   if(L&&((L.items&&L.items.length)||L.off))side+='<div class="f-sec"><h3><span>'+(isT?'오늘의 ':'')+'점심</span></h3><div class="f-lunch">'+(L.note?'<span class="note">'+esc(L.note)+'</span><br>':'')+
@@ -868,6 +878,12 @@ function openQR(){
 $('nt-btn').onclick=()=>{if(me)openNoticeComposer()};
 $('nw-btn').onclick=()=>{if(me)openNews()};
 $('mm-btn').onclick=()=>{if(me)openMemo()};
+// 수신자그룹 만들기 (rcvgroup.html: 학교·기관 명단 → 에듀파인 개인수신그룹 일괄등록 엑셀, 모두 이 PC 안에서 처리)
+document.addEventListener('click',e=>{if(!e.target.closest('[data-rcvgroup]'))return;closeSheet();
+  let ov=$('rg-ov');if(!ov){ov=document.createElement('div');ov.id='rg-ov';ov.className='rg-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','수신자그룹 만들기');
+    ov.innerHTML='<div class="rg-box"><div class="rg-hd"><h2>수신자그룹 만들기</h2><a href="rcvgroup.html" target="_blank" rel="noopener">새 창으로 열기 ↗</a><button type="button" data-rg-close>닫기 ×</button></div><iframe title="수신자그룹 만들기" src="rcvgroup.html'+V+'"></iframe></div>';
+    ov.addEventListener('click',x=>{if(x.target===ov||x.target.closest('[data-rg-close]'))ov.hidden=true});document.addEventListener('keydown',x=>{if(x.key==='Escape'&&!ov.hidden)ov.hidden=true});document.body.appendChild(ov)}
+  ov.hidden=false});
 document.addEventListener('click',e=>{if(e.target.closest('[data-travel]')){closeSheet();setTimeout(()=>import('./travel.js'+V).then(m=>m.openTravel()),$('sheet-wrap').hidden?0:180)}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-docform]')&&me){closeSheet();import('./docform.js'+V).then(m=>{m.initDocForm({openSheet,closeSheet,toast});setTimeout(()=>m.openDocForm(),$('sheet-wrap').hidden?0:180)}).catch(()=>toast('공문서 양식을 불러오지 못했어요'));}});
 document.addEventListener('click',e=>{if(e.target.closest('[data-gather]')){closeSheet();setTimeout(()=>openGather(),$('sheet-wrap').hidden?0:180);return}});
