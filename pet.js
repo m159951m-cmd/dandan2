@@ -14,7 +14,9 @@ const DOW = '일월화수목금토';
 const md = k => { const d = new Date(k + 'T00:00:00'); return (d.getMonth() + 1) + '/' + d.getDate() + '(' + DOW[d.getDay()] + ')' };
 
 const KINDS = { dog: '강아지', cat: '고양이', rabbit: '토끼', bear: '곰', panda: '판다', hamster: '햄스터', fox: '여우', koala: '코알라', tiger: '호랑이', penguin: '펭귄' };
-const DEF = { kind: 'dog', side: 'left', on: true, brief: true, evening: true, soon: true, share: false };
+const DEF = { kind: 'dog', side: 'left', on: true, brief: true, evening: true, soon: true, share: false, desk: true };
+const DESK_MIN = 10, DESK_AT = '16:30';   // 바탕화면 파일이 이만큼 쌓이면 이 시각 이후 정리 권하기
+const app = n => { try { const f = window.top[n]; return typeof f === 'function' ? f : null } catch (e) { return null } };
 const conf = () => { try { return { ...DEF, ...JSON.parse(ls.get('pet-v2') || '{}') } } catch (e) { return { ...DEF } } };
 const save = c => ls.set('pet-v2', JSON.stringify(c));
 const SOON = 30, EVENING = '17:30';
@@ -130,7 +132,7 @@ function renderPanel() {
   if (view === 'set') return renderSet(p);
   p.innerHTML = '<div class="dp-hd"><h3>단단이 비서 <small>' + animal() + (aiUrl ? ' · AI 연결됨' : '') + '</small></h3><button type="button" data-a="set" title="설정" aria-label="설정">⚙</button><button type="button" data-a="close" title="닫기" aria-label="닫기">×</button></div>' +
     '<div class="dp-log" aria-live="polite">' + chat.map(m => '<div class="m ' + m.r + (m.wait ? ' wait' : '') + '">' + (m.html || esc(m.t)) + '</div>').join('') + '</div>' +
-    '<div class="dp-chips"><button type="button" class="ch" data-a="today">오늘 일정</button><button type="button" class="ch" data-a="tom">내일 일정</button><button type="button" class="ch" data-a="memo">메모 남기기</button><button type="button" class="ch" data-a="add">일정 추가</button><button type="button" class="ch" data-a="help">무엇을 할 수 있어?</button></div>' +
+    '<div class="dp-chips"><button type="button" class="ch" data-a="today">오늘 일정</button><button type="button" class="ch" data-a="tom">내일 일정</button><button type="button" class="ch" data-a="memo">메모 남기기</button><button type="button" class="ch" data-a="add">일정 추가</button>' + (app('appDesktopSort') ? '<button type="button" class="ch" data-a="desk">바탕화면 정리</button>' : '') + '<button type="button" class="ch" data-a="help">무엇을 할 수 있어?</button></div>' +
     '<form class="dp-in" autocomplete="off"><input type="text" name="q" placeholder="예) 내일 오후 3시 장학 협의회 추가" aria-label="비서에게 말하기" maxlength="500"><button type="submit">보내기</button></form>';
   p.onclick = onAct;
   p.querySelector('form').onsubmit = e => { e.preventDefault(); const i = e.target.q, v = i.value.trim(); if (!v || busy) return; i.value = ''; send(v) };
@@ -152,7 +154,9 @@ function onAct(e) {
   if (a === 'memo') return openOr(() => fill('메모: '));
   if (a === 'add') return openOr(() => fill('내일 오후 3시 회의 추가'));
   if (a === 'help') return openOr(() => reply(HELP));
+  if (a === 'desk') { hideBubQuiet(); return deskSort(!root.querySelector('.dp-pan').hidden) }
   if (a === 'ok-add' && pending) return doAdd(b.dataset.w);
+  if (a === 'later') return hideBub();
   if (a === 'no-add') { pending = null; return reply('알겠어요, 추가하지 않을게요.') }
   if (a === 'kind') { save({ ...conf(), kind: b.dataset.k }); face(); return renderPanel() }
   if (a === 'side') { save({ ...conf(), side: b.dataset.s }); const open = !root.querySelector('.dp-pan').hidden; draw(); if (open) { wake(); view = 'set'; root.querySelector('.dp-pan').hidden = false; renderPanel() } return }
@@ -163,7 +167,7 @@ function onAct(e) {
 function openOr(fn) { const p = root.querySelector('.dp-pan'); if (p.hidden) openPanel(); fn() }
 function reply(html) { addMsg('a', '', html) }
 
-const HELP = '이렇게 말해 보세요 🐾<br>• <b>오늘 일정</b> / <b>내일 일정</b> — 일정 정리<br>• <b>메모: 공문 회신 확인</b> — 메모장에 저장<br>• <b>내일 오후 3시 협의회 추가</b> — 일정 추가 (개인 · 팀 고르기)<br>• <b>12월 18일 종일 출장 등록</b> — 종일 일정<br>• 그 밖의 질문 — AI가 답해요' ;
+const HELP = '이렇게 말해 보세요 🐾<br>• <b>오늘 일정</b> / <b>내일 일정</b> — 일정 정리<br>• <b>메모: 공문 회신 확인</b> — 메모장에 저장<br>• <b>내일 오후 3시 협의회 추가</b> — 일정 추가 (개인 · 팀 고르기)<br>• <b>12월 18일 종일 출장 등록</b> — 종일 일정<br>• <b>바탕화면 정리해줘</b> — 바탕화면 파일을 업무 폴더로 정리<br>• 그 밖의 질문 — AI가 답해요' ;
 
 // ── 말 알아듣기 ──
 async function send(text) {
@@ -172,6 +176,7 @@ async function send(text) {
   let m;
   if ((m = t.match(/^(?:메모|기억)\s*[:：]?\s*(.+)$/)) || (m = t.match(/^(.+?)\s*(?:라고\s*)?(?:메모|기억)\s*(?:해\s*줘|해줘|해\s*주세요|해주세요|해|하기)\s*[.!]?$/))) return memo(m[1]);
   if (/^(?:도움말?|사용법|뭐\s*할\s*수|무엇을 할 수)/.test(t)) return reply(HELP);
+  if ((/바탕\s*화면/.test(t) && /(정리|치워|청소|옮겨)/.test(t)) || /^(?:파일\s*)?정리\s*(?:해\s*줘|해줘|해\s*주세요|좀)?\s*[.!]?$/.test(t)) return deskSort(true);
   const addish = /(추가|등록|넣어|잡아|기록해|일정\s*만들)/.test(t);
   const sched = /(일정|할\s*일|브리핑|스케줄|뭐\s*(해|하|있))/;
   if (!addish && /(오늘|금일)/.test(t) && sched.test(t)) return reply(brief(0));
@@ -196,6 +201,23 @@ async function doAdd(w) {
   const s = pending; pending = null;
   try { const where = await H.addTask({ title: s.title, date: s.date, time: s.time || '' }, w); reply((where === 'P' ? '개인' : '팀') + ' 일정에 추가했어요 ✅<br><b>' + md(s.date) + ' ' + (s.time || '종일') + '</b> · ' + esc(s.title)) }
   catch (e) { reply('일정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.') }
+}
+
+// ── 바탕화면 정리 (바탕화면 업무일정표 프로그램이 PowerShell 정리 프로그램을 띄움) ──
+async function deskSort(inChat) {
+  const f = app('appDesktopSort'), say2 = h => inChat ? reply(h) : say(h);
+  if (!f) return say2('바탕화면 정리는 <b>새 업무일정표 프로그램</b>에서 할 수 있어요. 단단이 첫 화면에서 업무일정표.zip을 다시 받아 바꿔 주세요.');
+  try {
+    const r = await f();
+    if (r && String(r).startsWith('!')) return say2('바탕화면 정리 프로그램을 열지 못했어요 😢<br><small>' + esc(String(r).slice(1)) + '</small>');
+    say2('바탕화면 정리 창을 열었어요 🧹<br>추천 위치를 한 번 훑어보고 <b>[체크한 파일 이동]</b>을 눌러 주세요.<br><small>처음이면 업무 파일을 모아 두는 폴더를 먼저 골라요. 창이 안 보이면 작업 표시줄을 확인해 주세요.</small>');
+  } catch (e) { say2('바탕화면 정리 프로그램을 열지 못했어요 😢') }
+}
+async function deskCheck(k) {
+  const f = app('appDesktopCount'); if (!f) return;
+  ls.set('pet-desk', k);
+  let n = -1; try { n = +(await f()) } catch (e) { }
+  if (n >= DESK_MIN) say('바탕화면에 파일이 <b>' + n + '개</b> 쌓였어요 📂<br>퇴근 전에 업무 폴더로 정리할까요?', '<button type="button" class="ch pri" data-a="desk">정리하기</button><button type="button" class="ch" data-a="later">나중에</button>', true);
 }
 
 // "내일 오후 3시 반 장학 협의회 추가" → { date:'2026-12-11', time:'15:30', title:'장학 협의회' }
@@ -259,6 +281,7 @@ function tick() {
     }
   }
   if (c.brief && now.getHours() >= 7 && hm < '12:00' && ls.get('pet-brief') !== k) { ls.set('pet-brief', k); say(brief(0), '<button type="button" class="ch" data-a="open">비서와 이야기하기</button>', true); return }
+  if (c.desk && hm >= DESK_AT && hm < '19:00' && ls.get('pet-desk') !== k && app('appDesktopCount')) { deskCheck(k); return }
   if (c.evening && hm >= EVENING && hm < '20:00' && ls.get('pet-eve') !== k) { ls.set('pet-eve', k); const n = items(1).length; if (n) say('오늘도 수고하셨어요! 🌙<br>' + brief(1), '', true) }
 }
 
@@ -284,7 +307,7 @@ function renderSet(p) {
     '<div class="dp-set"><h4>비서 고르기</h4><div class="dp-kinds">' + Object.entries(KINDS).map(([k, n]) => '<button type="button" data-a="kind" data-k="' + k + '" class="' + (c.kind === k ? 'on' : '') + '" aria-pressed="' + (c.kind === k) + '"><img alt="" src="' + img(k, true) + '">' + n + '</button>').join('') + '</div>' +
     '<h4>자리</h4><div class="dp-btns" style="margin:0"><button type="button" class="ch' + (c.side === 'left' ? ' pri' : '') + '" data-a="side" data-s="left">왼쪽 아래</button><button type="button" class="ch' + (c.side === 'right' ? ' pri' : '') + '" data-a="side" data-s="right">오른쪽 아래</button><button type="button" class="ch" data-a="hide">잠깐 숨기기</button></div>' +
     '<h4>알려 주기</h4>' +
-    tg('brief', '출근하면 오늘 일정 브리핑 (아침 7시 이후 처음 한 번)') + tg('soon', '일정 30분 전에 깨어나서 알려 주기') + tg('evening', '퇴근 전(17:30) 내일 일정 미리 알려 주기') +
+    tg('brief', '출근하면 오늘 일정 브리핑 (아침 7시 이후 처음 한 번)') + tg('soon', '일정 30분 전에 깨어나서 알려 주기') + tg('evening', '퇴근 전(17:30) 내일 일정 미리 알려 주기') + (app('appDesktopCount') ? tg('desk', '오후 4시 반 이후 바탕화면 파일이 ' + DESK_MIN + '개 넘으면 정리 권하기') : '') +
     '<h4>AI 대화</h4><input type="url" id="dp-url" placeholder="https://….workers.dev" value="' + esc(aiUrl) + '" aria-label="AI 주소">' +
     '<div class="dp-btns"><button type="button" class="ch pri" data-a="ai-save">저장</button><button type="button" class="ch" data-a="ai-test">연결 확인</button><span class="note" id="dp-ai-st" style="margin:4px 0"></span></div>' +
     tg('share', 'AI에게 내 오늘 일정(제목 · 시간)도 알려 주기') +
