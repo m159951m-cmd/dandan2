@@ -80,7 +80,7 @@ export function initPet(h) {
   root = document.createElement('div'); document.body.appendChild(root);
   draw();
   H.aiGet().then(s => { aiUrl = (s && s.url) || '' }).catch(() => { });
-  setInterval(tick, 60000); setTimeout(tick, 8000);
+  setInterval(tick, 60000); startBrief();
   new MutationObserver(() => { const a = document.querySelector('.big-alert h2'); if (a && conf().on) alertHop(a.textContent.trim()) })
     .observe(document.body, { childList: true });
 }
@@ -167,7 +167,7 @@ function onAct(e) {
 function openOr(fn) { const p = root.querySelector('.dp-pan'); if (p.hidden) openPanel(); fn() }
 function reply(html) { addMsg('a', '', html) }
 
-const HELP = '이렇게 말해 보세요 🐾<br>• <b>오늘 일정</b> / <b>내일 일정</b> — 일정 정리<br>• <b>메모: 공문 회신 확인</b> — 메모장에 저장<br>• <b>내일 오후 3시 협의회 추가</b> — 일정 추가 (개인 · 팀 고르기)<br>• <b>12월 18일 종일 출장 등록</b> — 종일 일정<br>• <b>바탕화면 정리해줘</b> — 바탕화면 파일을 업무 폴더로 정리<br>• 그 밖의 질문 — AI가 답해요' ;
+const HELP = '이렇게 말해 보세요 🐾<br>• <b>오늘 일정</b> / <b>내일 일정</b> — 일정 정리<br>• <b>메모: 공문 회신 확인</b> — 메모장에 저장<br>• <b>내일 오후 3시 협의회 추가</b> — 일정 추가 (개인 · 팀 고르기)<br>• <b>12월 18일 종일 출장 등록</b> — 종일 일정<br>• <b>오늘 날씨</b> / <b>내일 비 와?</b> — 창원 날씨<br>• <b>바탕화면 정리해줘</b> — 바탕화면 파일을 업무 폴더로 정리<br>• 그 밖의 질문 — AI가 답해요' ;
 
 // ── 말 알아듣기 ──
 async function send(text) {
@@ -176,6 +176,7 @@ async function send(text) {
   let m;
   if ((m = t.match(/^(?:메모|기억)\s*[:：]?\s*(.+)$/)) || (m = t.match(/^(.+?)\s*(?:라고\s*)?(?:메모|기억)\s*(?:해\s*줘|해줘|해\s*주세요|해주세요|해|하기)\s*[.!]?$/))) return memo(m[1]);
   if (/^(?:도움말?|사용법|뭐\s*할\s*수|무엇을 할 수)/.test(t)) return reply(HELP);
+  if (/(날씨|기온|우산|비\s*(와|오|올)|눈\s*(와|오|올)|추워|더워|미세\s*먼지)/.test(t) && !/(추가|등록|넣어|잡아)/.test(t)) return weather(/(내일|명일)/.test(t) ? 1 : 0);
   if ((/바탕\s*화면/.test(t) && /(정리|치워|청소|옮겨)/.test(t)) || /^(?:파일\s*)?정리\s*(?:해\s*줘|해줘|해\s*주세요|좀)?\s*[.!]?$/.test(t)) return deskSort(true);
   const addish = /(추가|등록|넣어|잡아|기록해|일정\s*만들)/.test(t);
   const sched = /(일정|할\s*일|브리핑|스케줄|뭐\s*(해|하|있))/;
@@ -201,6 +202,21 @@ async function doAdd(w) {
   const s = pending; pending = null;
   try { const where = await H.addTask({ title: s.title, date: s.date, time: s.time || '' }, w); reply((where === 'P' ? '개인' : '팀') + ' 일정에 추가했어요 ✅<br><b>' + md(s.date) + ' ' + (s.time || '종일') + '</b> · ' + esc(s.title)) }
   catch (e) { reply('일정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.') }
+}
+
+// ── 날씨 (창원 · Open-Meteo 무료 · 키 없음, AI를 거치지 않아 빠름) ──
+const WMO = { 0: '맑음 ☀️', 1: '대체로 맑음 🌤️', 2: '구름 조금 ⛅', 3: '흐림 ☁️', 45: '안개 🌫️', 48: '안개 🌫️', 51: '이슬비 🌦️', 53: '이슬비 🌦️', 55: '이슬비 🌦️', 61: '비 🌧️', 63: '비 🌧️', 65: '강한 비 🌧️', 66: '어는 비 🌧️', 67: '어는 비 🌧️', 71: '눈 🌨️', 73: '눈 🌨️', 75: '많은 눈 ❄️', 77: '싸락눈 🌨️', 80: '소나기 🌦️', 81: '소나기 🌦️', 82: '강한 소나기 ⛈️', 85: '눈 소나기 🌨️', 86: '눈 소나기 🌨️', 95: '뇌우 ⛈️', 96: '뇌우 ⛈️', 99: '뇌우 ⛈️' };
+async function weather(n) {
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
+  try {
+    const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=35.2279&longitude=128.6811&current=temperature_2m,apparent_temperature,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&forecast_days=2', { signal: ac.signal });
+    const d = await r.json(), dy = d.daily, c = d.current, k = dy.time[n];
+    const rain = dy.precipitation_probability_max[n], tip = rain >= 60 ? '<br>☂️ 우산 챙기세요!' : rain >= 30 ? '<br>혹시 모르니 작은 우산이 있으면 좋아요.' : '';
+    reply('<b>' + (n ? '내일' : '오늘') + '(' + md(k) + ') 창원 날씨</b><br>' + (WMO[dy.weather_code[n]] || '') +
+      (n ? '' : ' · 지금 ' + Math.round(c.temperature_2m) + '°C (체감 ' + Math.round(c.apparent_temperature) + '°C)') +
+      '<br>최저 ' + Math.round(dy.temperature_2m_min[n]) + '°C / 최고 ' + Math.round(dy.temperature_2m_max[n]) + '°C · 비 올 확률 ' + rain + '%' + tip + '<br><small>자료: Open-Meteo</small>');
+  } catch (e) { reply('날씨를 가져오지 못했어요. 잠시 뒤 다시 물어봐 주세요.') }
+  clearTimeout(to);
 }
 
 // ── 바탕화면 정리 (바탕화면 업무일정표 프로그램이 PowerShell 정리 프로그램을 띄움) ──
@@ -266,6 +282,20 @@ function brief(n) {
   return head + '<br>' + shown + (list.length > 8 ? '<br><small>외 ' + (list.length - 8) + '개</small>' : '') + (n ? '' : '<br><small>내일 일정 ' + items(1).length + '개</small>');
 }
 
+// ── 컴퓨터를 켜면(업무일정표가 시작되면) 오늘 일정 브리핑: 일정이 불러와지면 바로, 3시간 안에 이미 했으면 생략 ──
+function startBrief() {
+  const t0 = Date.now(), poll = () => {
+    if (!H.ready()) { if (Date.now() - t0 < 90000) setTimeout(poll, 1500); else tick(); return }
+    const c = conf(), h = new Date().getHours();
+    if (c.on && c.brief && h >= 6 && h < 21 && Date.now() - (+ls.get('pet-brief-at') || 0) > 3 * 3600e3) {
+      ls.set('pet-brief', ymd(new Date())); ls.set('pet-brief-at', String(Date.now()));
+      say(brief(0), '<button type="button" class="ch" data-a="open">비서와 이야기하기</button>', true);
+    }
+    setTimeout(tick, 5000);
+  };
+  setTimeout(poll, 1500);
+}
+
 // ── 시간마다 살펴보기: 아침 브리핑 · 30분 전 · 퇴근 전 내일 일정 ──
 function tick() {
   if (!root || !conf().on || !H.ready()) return;
@@ -280,7 +310,7 @@ function tick() {
       attn(true); return;
     }
   }
-  if (c.brief && now.getHours() >= 7 && hm < '12:00' && ls.get('pet-brief') !== k) { ls.set('pet-brief', k); say(brief(0), '<button type="button" class="ch" data-a="open">비서와 이야기하기</button>', true); return }
+  if (c.brief && now.getHours() >= 7 && hm < '12:00' && ls.get('pet-brief') !== k) { ls.set('pet-brief', k); ls.set('pet-brief-at', String(Date.now())); say(brief(0), '<button type="button" class="ch" data-a="open">비서와 이야기하기</button>', true); return }
   if (c.desk && hm >= DESK_AT && hm < '19:00' && ls.get('pet-desk') !== k && app('appDesktopCount')) { deskCheck(k); return }
   if (c.evening && hm >= EVENING && hm < '20:00' && ls.get('pet-eve') !== k) { ls.set('pet-eve', k); const n = items(1).length; if (n) say('오늘도 수고하셨어요! 🌙<br>' + brief(1), '', true) }
 }
@@ -291,7 +321,7 @@ async function ask(t) {
   busy = true; chat.push({ r: 'a', t: '생각 중… 🐾', wait: true }); renderPanel();
   const hist = chat.filter(m => !m.wait && (m.r === 'u' || m.t)).slice(-8).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', text: m.t || '' })).filter(m => m.text);
   const ctx = conf().share ? items(0).map(x => (x.time || '종일') + ' ' + x.title).join('\n') : '';
-  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 45000);
   let out = '';
   try {
     const r = await fetch(aiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: hist, context: ctx, animal: animal() }), signal: ac.signal });
@@ -307,7 +337,7 @@ function renderSet(p) {
     '<div class="dp-set"><h4>비서 고르기</h4><div class="dp-kinds">' + Object.entries(KINDS).map(([k, n]) => '<button type="button" data-a="kind" data-k="' + k + '" class="' + (c.kind === k ? 'on' : '') + '" aria-pressed="' + (c.kind === k) + '"><img alt="" src="' + img(k, true) + '">' + n + '</button>').join('') + '</div>' +
     '<h4>자리</h4><div class="dp-btns" style="margin:0"><button type="button" class="ch' + (c.side === 'left' ? ' pri' : '') + '" data-a="side" data-s="left">왼쪽 아래</button><button type="button" class="ch' + (c.side === 'right' ? ' pri' : '') + '" data-a="side" data-s="right">오른쪽 아래</button><button type="button" class="ch" data-a="hide">잠깐 숨기기</button></div>' +
     '<h4>알려 주기</h4>' +
-    tg('brief', '출근하면 오늘 일정 브리핑 (아침 7시 이후 처음 한 번)') + tg('soon', '일정 30분 전에 깨어나서 알려 주기') + tg('evening', '퇴근 전(17:30) 내일 일정 미리 알려 주기') + (app('appDesktopCount') ? tg('desk', '오후 4시 반 이후 바탕화면 파일이 ' + DESK_MIN + '개 넘으면 정리 권하기') : '') +
+    tg('brief', '컴퓨터를 켜면(업무일정표가 시작되면) 오늘 일정 브리핑 · 아침 7시 이후 처음 한 번') + tg('soon', '일정 30분 전에 깨어나서 알려 주기') + tg('evening', '퇴근 전(17:30) 내일 일정 미리 알려 주기') + (app('appDesktopCount') ? tg('desk', '오후 4시 반 이후 바탕화면 파일이 ' + DESK_MIN + '개 넘으면 정리 권하기') : '') +
     '<h4>AI 대화</h4><input type="url" id="dp-url" placeholder="https://….workers.dev" value="' + esc(aiUrl) + '" aria-label="AI 주소">' +
     '<div class="dp-btns"><button type="button" class="ch pri" data-a="ai-save">저장</button><button type="button" class="ch" data-a="ai-test">연결 확인</button><span class="note" id="dp-ai-st" style="margin:4px 0"></span></div>' +
     tg('share', 'AI에게 내 오늘 일정(제목 · 시간)도 알려 주기') +
