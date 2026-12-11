@@ -580,6 +580,9 @@ function startApp(u){
   initGather({fs,get me(){return me},openSheet,closeSheet,toast});
   initTravel({fs,get me(){return me},openSheet,closeSheet,toast,openGather});
   initMemo({fs,get me(){return me},openSheet,closeSheet,toast});
+  // 단단이 AI 비서 (바탕화면 업무일정표에서만)
+  if(FULL&&!window.__pet){window.__pet=1;import('./pet.js'+V).then(m=>m.initPet({name:()=>me&&me.name,ready:()=>!!(me&&data[PK]),day:n=>me?petDay(n):[],next:()=>me?myTimedToday():[],addTask:petAdd,addMemo:petMemo,
+    aiGet:()=>getDoc(doc(fs,'settings','ai')).then(x=>x.exists()?x.data():{}),aiSet:url=>setDoc(doc(fs,'settings','ai'),{url,by:me.uid,updated:Date.now()},{merge:true}),base:new URL('./',location.href).href})).catch(()=>{})}
   initNotice({fs,get me(){return me},profiles:()=>profiles,openSheet,closeSheet,toast,onChange:()=>setTimeout(checkNoticeAlert,300)});
   onSnapshot(collection(fs,'users'),s=>{profiles={};s.docs.forEach(d=>profiles[d.id]=d.data());if(!profiles[u.uid])profiles[u.uid]={name:u.name};watchAll();render()});
   watchAll();render();
@@ -919,6 +922,13 @@ setInterval(checkAlerts,60000);
 const TA_KEY=t=>'ta-'+t.owner+'-'+t.id+'-'+t.date+'-'+t.time;
 const myName=()=>norm2(me&&me.name);
 function norm2(x){return String(x||'').replace(/\s+/g,'')}
+// 비서용: n일 뒤 내 일정(팀 · 개인 · 과 주요일정 중 내 이름) / 일정 · 메모 저장
+function petDay(n){const k=ymd(addDays(new Date(),n)),out=[],cov=t=>t.date===k||(isMulti(t)&&t.date<=k&&k<=endOf(t));
+  [me.uid,PK].forEach(o=>(data[o]||[]).forEach(t=>{if(!t.done&&cov(t))out.push({...t,owner:o})}));
+  (data.dept||[]).forEach(t=>{if(t.done||!cov(t))return;const ppl=(t.people||[]).map(norm2);if(ppl.includes(myName())||norm2(t.title).includes('('+myName()+')'))out.push({...t,owner:'dept'})});
+  return out.sort((a,b)=>(a.time||'~').localeCompare(b.time||'~'))}
+async function petAdd(x,where){const t={title:x.title,date:x.date,endDate:'',time:x.time||'',pri:'mid',cat:'업무',color:'',done:false,created:Date.now(),...stamp()};const tgt=where==='team'?me.uid:PK;await setDoc(doc(fs,...pathOf(tgt),'tasks',uid()),t);return tgt===PK?'P':'team'}
+async function petMemo(body){const n=Date.now();await setDoc(doc(fs,'personal',me.uid,'memos',uid()),{title:'',body,created:n,updated:n})}
 function myTimedToday(){
   const k=ymd(new Date()), out=[];
   [me.uid,PK].forEach(o=>(data[o]||[]).forEach(t=>{if(!t.done&&t.time&&!isMulti(t)&&t.date===k)out.push({...t,owner:o})}));
