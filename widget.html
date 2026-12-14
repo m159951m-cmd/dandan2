@@ -976,11 +976,12 @@ function checkTaskAlerts(){
 }
 setInterval(checkTaskAlerts,20000); setTimeout(checkTaskAlerts,4000);
 
-/* 업무 취합 알림: 매주 월·화 9시 30분, 오후 5시. '확인했어요'를 누르기 전까지 사라지지 않음 */
+/* 업무 취합 알림: 사용자 요청으로 꺼 둠(2026-12-14). 다시 켜려면 WEEK_ALERT를 true로 */
+const WEEK_ALERT=false;
 function weekSlot(){const n=new Date(),w=n.getDay();if(w!==1&&w!==2)return '';const m=n.getHours()*60+n.getMinutes();
   return m>=17*60?ymd(n)+'-1700':m>=9*60+30?ymd(n)+'-0930':''}
 function checkWeekAlert(){
-  if(alertOn||!me)return; const slot=weekSlot(); if(!slot||lsGet('wk-ack-'+slot)==='1')return;
+  if(!WEEK_ALERT||alertOn||!me)return; const slot=weekSlot(); if(!slot||lsGet('wk-ack-'+slot)==='1')return;
   alertOn=true; const nk=nextWeekKey(), a=parse(nk), b=addDays(a,6), rng=(a.getMonth()+1)+'/'+a.getDate()+'(월) ~ '+(b.getMonth()+1)+'/'+b.getDate()+'(일)';
   const box=document.createElement('div'); box.className='big-alert task wk'; box.setAttribute('role','alertdialog'); box.setAttribute('aria-modal','true');
   box.innerHTML='<div class="ba"><div class="ic">📋</div><h2>업무 취합 등록 시간이에요</h2><p>'+esc(me.name)+' 님, 다음 주 업무를 등록해 주세요</p><ul>'+
