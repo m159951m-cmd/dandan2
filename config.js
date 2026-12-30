@@ -12,6 +12,8 @@ const firebaseConfig = {
 // ▼ 이 줄은 지우지 마세요
 // ▼ 1번 메뉴 "자료취합" 앱 주소 (없으면 "" 로 두세요)
 const collectUrl = "https://huei19821982-alt.github.io/2026/";
+// ▼ 구글캘린더 연결 화면 주소 (비어 있으면 버튼이 보이지 않음)
+const gcalUrl = "";
 // ▼ 자료취합 앱의 Firebase 연결 정보 (마감 알림용, 공개돼도 되는 값 · 접속 코드는 넣지 않음)
 const collectFirebase = {
   apiKey: "AIzaSyBeBcn0mHiZEKGWPAog_QvQ6BdqiDl-rk0",
@@ -21,4 +23,4 @@ const collectFirebase = {
   messagingSenderId: "599221984462",
   appId: "1:599221984462:web:88371ebae5edb588e0049f"
 };
-export { firebaseConfig, collectUrl, collectFirebase };
+export { firebaseConfig, collectUrl, collectFirebase, gcalUrl };
